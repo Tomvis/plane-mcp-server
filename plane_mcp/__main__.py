@@ -14,7 +14,8 @@ from starlette.applications import Starlette
 from starlette.middleware.cors import CORSMiddleware
 from starlette.routing import Mount
 
-from plane_mcp.server import get_header_mcp, get_oauth_mcp, get_stdio_mcp
+from plane_mcp.log_redaction import redacted_error, redacted_message
+from plane_mcp.server import LOG_PAYLOADS, get_header_mcp, get_oauth_mcp, get_stdio_mcp
 
 LOG_USER_INFO: bool = os.getenv("LOG_USER_INFO", "").lower() == "true"
 
@@ -62,7 +63,8 @@ class JSONFormatter(logging.Formatter):
         }
         # The logging middleware emits a JSON object as its log message. Promote
         # those keys to top-level fields (event, method, tool, duration_ms, ...)
-        raw_message = record.getMessage()
+        # LOG_PAYLOADS=false also strips argument/content echoes from error paths.
+        raw_message = record.getMessage() if LOG_PAYLOADS else redacted_message(record)
         try:
             parsed = json.loads(raw_message)
         except (ValueError, TypeError):
@@ -84,7 +86,8 @@ class JSONFormatter(logging.Formatter):
         if err:
             log_entry["user_context_enrichment_error"] = err
         if record.exc_info and record.exc_info[1]:
-            log_entry["error"] = str(record.exc_info[1])
+            error = record.exc_info[1]
+            log_entry["error"] = str(error) if LOG_PAYLOADS else redacted_error(error)
             log_entry["error_type"] = type(record.exc_info[1]).__name__
         return json.dumps(log_entry)
 
